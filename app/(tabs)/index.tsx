@@ -1,98 +1,150 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+/* eslint-disable import/no-unresolved */
+import { icons } from '@/constants/icons'
+import { images } from '@/constants/images'
+import { useRouter } from 'expo-router'
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import MovieCard from '../../components/card'
+import SearchBar from '../../components/searchbar'
+import TrendingMovieCard from '../../components/trending.card'
+import { useFetch } from '../../hooks/use-fetch'
+import { getPopularMovies, getTrendingMovies } from '../../services/api'
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function Index() {
+  const router = useRouter()
+  const [page, setPage] = useState<number>(1)
+  const [refreshing, setRefreshing] = useState(false)
 
-export default function HomeScreen() {
+  const { data, loading, error, fetchData } = useFetch(() =>
+    getPopularMovies(page)
+  )
+  const {
+    data: trendingMovies,
+    loading: trendingLoading,
+    error: trendingError,
+  } = useFetch(() => getTrendingMovies())
+
+  const onRefresh = () => {
+    setRefreshing(true)
+    setPage(1)
+    fetchData().finally(() => setRefreshing(false))
+  }
+
+  const nextPage = () => {
+    if (page < data?.total) setPage(prev => prev + 1)
+  }
+
+  const prevPage = () => {
+    if (page > 1) setPage(prev => prev - 1)
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
+    <View className='flex-1 bg-primary'>
+      <Image
+        source={images.bg}
+        className='absolute w-full h-full'
+        resizeMode='cover'
+      />
+
+      <ScrollView
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        contentContainerStyle={{ paddingBottom: 100 }}
+        showsVerticalScrollIndicator={false}
+        className='flex-1 px-5'
+      >
+        <Image source={icons.logo} className='w-12 h-10 mt-20 mb-5 mx-auto' />
+
+        {loading && trendingLoading ? (
+          <ActivityIndicator
+            size='large'
+            className='mt-10 self-center'
+            color='#0000ff'
+          />
+        ) : error || trendingError ? (
+          <Text>{error?.message}</Text>
+        ) : data?.data?.length > 0 ? (
+          <View className='mt-10'>
+            <SearchBar
+              onPress={() => router.push('/search')}
+              placeholder='Search Movie here'
             />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+            {trendingMovies && (
+              <View className='mt-10'>
+                <Text className='text-white text-xl font-bold mt-5 mb-4'>
+                  Trending Movies
+                </Text>
+
+                <FlatList
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  ItemSeparatorComponent={() => <View className='w-4' />}
+                  className='mt-5 mb-4'
+                  data={trendingMovies.data}
+                  renderItem={({ item, index }) => (
+                    <TrendingMovieCard movie={item} index={index} />
+                  )}
+                  keyExtractor={item => item?.movie_id?.toString()}
+                />
+              </View>
+            )}
+
+            <Text className='text-white text-xl font-bold mt-5 mb-4'>
+              Popular Movies
+            </Text>
+
+            <FlatList
+              data={data?.data}
+              renderItem={({ item }) => <MovieCard {...item} />}
+              keyExtractor={item => item.id?.toString()}
+              numColumns={3}
+              columnWrapperStyle={{
+                justifyContent: 'flex-start',
+                gap: 20,
+                paddingRight: 5,
+                marginBottom: 10,
+              }}
+              className='my-2'
+              scrollEnabled={false}
+            />
+
+            <View className='flex-row justify-center my-8 gap-4'>
+              <TouchableOpacity
+                onPress={prevPage}
+                disabled={page === 1}
+                className={`px-5 py-2  rounded-lg ${
+                  page === 1 ? 'bg-gray-50/0 ' : 'bg-accent'
+                }`}
+              >
+                <Text className='text-white font-semibold'>Prev</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={nextPage}
+                disabled={page === data?.total}
+                className={`px-5 py-2 rounded-lg ${
+                  page === data?.total ? 'bg-gray-50/50' : 'bg-accent'
+                }`}
+              >
+                <Text className='text-white font-semibold'>Next</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <Text className='text-white text-center'>No movies found</Text>
+        )}
+      </ScrollView>
+    </View>
+  )
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
